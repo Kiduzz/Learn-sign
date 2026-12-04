@@ -20,9 +20,9 @@ const learned = new Set(store.get('learned', []));
 
 // ---------------------------------------------------------------- avatar
 const viewer = $('viewer');
-const avatar = new Avatar(viewer, { skin: store.get('skin', 'brown') });
+const avatar = new Avatar(viewer, { skin: store.get('fur', 'golden') });
 let snap = null;
-const snapshot = () => (snap ||= new HandSnapshot(220, store.get('skin', 'brown')));
+const snapshot = () => (snap ||= new HandSnapshot(220, store.get('fur', 'golden')));
 
 let captionMode = 'gloss'; // 'gloss' | 'letters' | 'hidden'
 let captionText = '';
@@ -76,9 +76,9 @@ $('chkPath').addEventListener('change', (e) => { avatar.setTrail(e.target.checke
 $('chkLoop').addEventListener('change', (e) => { avatar.loop = e.target.checked; if (e.target.checked) setPlaying(true); });
 avatar.onEnd = () => setPlaying(false);
 const selSkin = $('selSkin');
-selSkin.value = store.get('skin', 'brown');
+selSkin.value = store.get('fur', 'golden');
 selSkin.addEventListener('change', () => {
-  store.set('skin', selSkin.value);
+  store.set('fur', selSkin.value);
   avatar.setSkin(selSkin.value);
   if (snap) { snap.setSkin(selSkin.value); letterImgs.clear(); renderLetterGrid(); if (currentSign) showSignDetail(currentSign); }
 });
