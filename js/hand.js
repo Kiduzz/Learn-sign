@@ -115,11 +115,11 @@ export class Hand {
     this.joints = {};
     this.landmarks = {}; // Object3Ds whose world positions mirror MediaPipe's 21 landmarks
 
-    const palm = new THREE.Mesh(new RoundedBoxGeometry(0.080, 0.094, 0.028, 4, 0.012), material);
+    const palm = new THREE.Mesh(new RoundedBoxGeometry(0.080, 0.094, 0.028, 6, 0.0135), material);
     palm.position.set(0, 0.046, 0);
     this.root.add(palm);
     // a soft heel of the palm / thenar pad
-    const heel = new THREE.Mesh(new THREE.SphereGeometry(0.022, 20, 14), material);
+    const heel = new THREE.Mesh(new THREE.SphereGeometry(0.022, 28, 20), material);
     heel.scale.set(1.15, 1.0, 0.7);
     heel.position.set(side * 0.014, 0.022, 0.006);
     this.root.add(heel);
@@ -138,9 +138,12 @@ export class Hand {
         else g.position.set(0, LEN[f][i - 1], 0);
         parent.add(g);
         const r = RAD[f] * (1 - i * 0.08);
-        const seg = new THREE.Mesh(new THREE.CapsuleGeometry(r, LEN[f][i] - r * 0.6, 6, 14), material);
+        const seg = new THREE.Mesh(new THREE.CapsuleGeometry(r, LEN[f][i] - r * 0.6, 10, 20), material);
         seg.position.y = LEN[f][i] / 2;
         g.add(seg);
+        // rounded joint so the finger bends smoothly with no gap
+        const knuckle = new THREE.Mesh(new THREE.SphereGeometry(r * (i === 0 ? 1.08 : 1.03), 20, 14), material);
+        g.add(knuckle);
         marks.push(this._marker(g, 0, 0, 0));
         chain.push(g);
         parent = g;
@@ -162,9 +165,10 @@ export class Hand {
         else g.position.set(0, THUMB_LEN[i - 1], 0);
         parent.add(g);
         const r = THUMB_RAD[i];
-        const seg = new THREE.Mesh(new THREE.CapsuleGeometry(r, THUMB_LEN[i] - r * 0.5, 6, 14), material);
+        const seg = new THREE.Mesh(new THREE.CapsuleGeometry(r, THUMB_LEN[i] - r * 0.5, 10, 20), material);
         seg.position.y = THUMB_LEN[i] / 2;
         g.add(seg);
+        if (i > 0) g.add(new THREE.Mesh(new THREE.SphereGeometry(r * 1.04, 20, 14), material));
         marks.push(this._marker(g, 0, 0, 0));
         chain.push(g);
         parent = g;
