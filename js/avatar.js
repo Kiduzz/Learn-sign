@@ -7,46 +7,12 @@ import { OrbitControls } from './vendor/OrbitControls.js';
 import { Hand, getShape, blendShapes, orientation, PALM_CENTER } from './hand.js';
 import { REST_R, REST_L, mirrorPose } from './poses.js';
 
-// Fur colours the student can pick (the face mask, muzzle and clothes stay the same)
 export const SKIN_TONES = {
-  golden: 0xa8672a,
-  brown: 0x7a4a26,
-  dark: 0x4c3019,
-  light: 0xc4904a,
+  deep: 0x4a2b1b,
+  brown: 0x7a4a2e,
+  medium: 0xa06b45,
+  light: 0xd6a27a,
 };
-const DEFAULT_FUR = 'golden';
-const fur = (name) => SKIN_TONES[name] || SKIN_TONES[DEFAULT_FUR];
-
-/** Soft streaky bump texture so surfaces read as short fur. */
-let furTexture = null;
-function getFurTexture() {
-  if (furTexture) return furTexture;
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = '#808080';
-  g.fillRect(0, 0, 256, 256);
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 2600; i++) {
-    const x = rnd() * 256;
-    const y = rnd() * 256;
-    const l = 4 + rnd() * 7;
-    const a = Math.PI / 2 + (rnd() - 0.5) * 0.6;
-    const v = Math.round(90 + rnd() * 90);
-    g.strokeStyle = `rgba(${v},${v},${v},0.55)`;
-    g.lineWidth = 0.8 + rnd() * 0.8;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
-    g.stroke();
-  }
-  furTexture = new THREE.CanvasTexture(c);
-  furTexture.wrapS = furTexture.wrapT = THREE.RepeatWrapping;
-  furTexture.repeat.set(3, 3);
-  return furTexture;
-}
-
 
 const SHOULDER_Y = 1.43;
 const SHOULDER_X = 0.185;
@@ -170,7 +136,7 @@ export function sampleTimeline(tl, t, out) {
 // Avatar
 // --------------------------------------------------------------------------
 export class Avatar {
-  constructor(container, { skin = DEFAULT_FUR } = {}) {
+  constructor(container, { skin = 'brown' } = {}) {
     this.container = container;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -182,7 +148,7 @@ export class Avatar {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xeee7da);
+    this.scene.background = new THREE.Color(0xdfe6ef);
     this.root = new THREE.Group();
     this.scene.add(this.root);
 
@@ -212,24 +178,10 @@ export class Avatar {
     this.controls.minDistance = 0.6;
     this.controls.maxDistance = 3.5;
 
-    const M = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide, ...o });
-    // golden fur (body, arms and hands share it)
-    this.skinMat = new THREE.MeshPhysicalMaterial({
-      color: fur(skin), roughness: 0.82, sheen: 0.5, sheenRoughness: 0.5, sheenColor: 0xe0a85a,
-      bumpMap: getFurTexture(), bumpScale: 0.35, side: THREE.DoubleSide,
-    });
-    this.maskMat = M({ color: 0x4b2e1f, roughness: 0.7 });       // dark eye mask
-    this.creamMat = M({ color: 0xedd5a6, roughness: 0.75 });     // face and muzzle
-    this.vestMat = M({ color: 0x2f4a36, roughness: 0.92 });      // dark green vest
-    this.trimMat = M({ color: 0xd9661f, roughness: 0.7 });       // orange trim
-    this.wrapMat = M({ color: 0xc9b896, roughness: 0.95 });      // cloth wraps
-    this.ropeMat = M({ color: 0xa88a55, roughness: 0.9 });       // rope belt
-    this.pantsMat = M({ color: 0x3e2a1d, roughness: 0.95 });     // brown trousers
-    this.shirtMat = this.vestMat;
-    this.darkMat = M({ color: 0x1a1410, roughness: 0.5 });
-    this.whiteMat = M({ color: 0xffffff, roughness: 0.35 });
-    this.irisMat = M({ color: 0xc9a227, roughness: 0.35 });
-    this.browMat = M({ color: 0xf3e2bd, roughness: 0.8 });
+    this.skinMat = new THREE.MeshPhysicalMaterial({ color: SKIN_TONES[skin] || SKIN_TONES.brown, roughness: 0.52, sheen: 0.35, sheenRoughness: 0.6, sheenColor: 0xffd9c2, side: THREE.DoubleSide });
+    this.shirtMat = new THREE.MeshStandardMaterial({ color: 0x1d2740, roughness: 0.9, side: THREE.DoubleSide });
+    this.darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.7, side: THREE.DoubleSide });
+    this.whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, side: THREE.DoubleSide });
 
     this._buildBody();
     this.right = new Hand(1, this.skinMat);
@@ -277,121 +229,74 @@ export class Avatar {
   }
 
   _buildBody() {
-    const add = (geo, mat, pos, scale, parent = this.root) => {
+    const add = (geo, mat, pos, scale) => {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(...pos);
       if (scale) m.scale.set(...scale);
-      parent.add(m);
+      this.root.add(m);
       return m;
     };
-    const SX = 1.16;
-    const SZ = 0.64;
+    // torso: one smooth lathe shape from waist to neck, in a solid dark top
+    // (so the hands stand out, as interpreters wear)
     const profile = [
-      [0.0, 0.80], [0.152, 0.80], [0.16, 0.95], [0.163, 1.1], [0.172, 1.24], [0.184, 1.33],
-      [0.19, 1.39], [0.178, 1.43], [0.15, 1.465], [0.105, 1.49], [0.062, 1.505], [0.0, 1.51],
-    ];
-    const radiusAt = (y) => {
-      for (let i = 1; i < profile.length; i++) {
-        const [r1, y1] = profile[i];
-        const [r0, y0] = profile[i - 1];
-        if (y <= y1) return r0 + ((r1 - r0) * (y - y0)) / (y1 - y0 || 1);
-      }
-      return 0;
-    };
-    // a point on the front of the torso surface
-    const front = (x, y, out = 0.006) => {
-      const r = radiusAt(y);
-      const k = Math.max(0, 1 - (x / (r * SX)) ** 2);
-      return new THREE.Vector3(x, y, r * SZ * Math.sqrt(k) + out);
-    };
+      [0.0, 0.80], [0.148, 0.80], [0.158, 0.95], [0.163, 1.1], [0.172, 1.24], [0.182, 1.33],
+      [0.186, 1.39], [0.175, 1.43], [0.15, 1.465], [0.105, 1.49], [0.062, 1.505], [0.0, 1.51],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    this.torso = add(new THREE.LatheGeometry(profile, 64), this.shirtMat, [0, 0, 0], [1.16, 1, 0.64]);
+    this.shoulders = [-1, 1].map((sx) => add(new THREE.SphereGeometry(0.054, 32, 24), this.shirtMat, [sx * SHOULDER_X, SHOULDER_Y, 0], [1, 0.9, 1]));
+    this.neck = add(new THREE.CylinderGeometry(0.043, 0.05, 0.12, 32), this.skinMat, [0, 1.52, -0.004]);
 
-    // torso: green wrap vest over a furry chest
-    const lathe = (prof, mat, seg = 64) => add(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg), mat, [0, 0, 0], [SX, 1, SZ]);
-    this.torso = lathe(profile, this.vestMat);
-    // fur showing in the V of the collar
-    const chest = add(new THREE.SphereGeometry(0.075, 32, 24), this.skinMat, [0, 1.385, 0.07], [1.0, 1.55, 0.52]);
-    chest.rotation.x = -0.12;
-    // orange wrap collar: one lapel crosses over the chest to the belt, the other tucks under it
-    const tube = (pts, r) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, r, 10, false), this.trimMat, [0, 0, 0]);
-    tube([front(0.062, 1.492, 0.004), front(0.05, 1.43, 0.012), front(0.012, 1.345, 0.014), front(-0.045, 1.22, 0.008), front(-0.08, 1.095, 0.004)], 0.014);
-    tube([front(-0.062, 1.492, 0.004), front(-0.05, 1.43, 0.008), front(-0.018, 1.37, 0.006), front(0.002, 1.335, 0.002)], 0.013);
-    // armhole trim
-    for (const sx of [-1, 1]) {
-      const ring = add(new THREE.TorusGeometry(0.06, 0.009, 10, 40), this.trimMat, [sx * 0.168, 1.405, 0]);
-      ring.rotation.set(0, Math.PI / 2, 0.15 * sx);
-      ring.scale.set(1, 1.25, 0.95);
-    }
-    // vest hem trim and rope belt
-    const hem = add(new THREE.TorusGeometry(0.16, 0.009, 10, 72), this.trimMat, [0, 0.97, 0], [SX * 1.02, SZ * 1.02 / 1, 1]);
-    hem.rotation.x = Math.PI / 2;
-    hem.scale.set(SX * 1.03, SZ * 1.08, 1);
-    // a wide sash with a twisted rope on top
-    const sash = add(new THREE.CylinderGeometry(1, 1, 0.042, 72, 1, true), this.ropeMat, [0, 1.055, 0], [radiusAt(1.055) * SX * 1.05, 1, radiusAt(1.055) * SZ * 1.1]);
-    sash.material.side = THREE.DoubleSide;
-    const rope = add(new THREE.TorusGeometry(radiusAt(1.078), 0.008, 10, 72), this.ropeMat, [0, 1.078, 0]);
-    rope.rotation.x = Math.PI / 2;
-    rope.scale.set(SX * 1.07, SZ * 1.14, 1);
-    const knot = front(0.03, 1.058, 0.016);
-    add(new THREE.SphereGeometry(0.022, 20, 16), this.ropeMat, [knot.x, knot.y, knot.z], [1.2, 1, 0.8]);
-    for (const dx of [-0.012, 0.014]) {
-      const cord = add(new THREE.CylinderGeometry(0.006, 0.006, 0.12, 10), this.ropeMat, [knot.x + dx, knot.y - 0.07, knot.z + 0.004]);
-      cord.rotation.z = dx * 3;
-      add(new THREE.SphereGeometry(0.012, 14, 10), this.ropeMat, [knot.x + dx * 1.4, knot.y - 0.135, knot.z + 0.004], [1, 1.4, 1]);
-    }
-    // trousers below the vest
-    lathe([[0.0, 0.6], [0.17, 0.6], [0.168, 0.8], [0.162, 0.95], [0.0, 0.95]], this.pantsMat);
-    // tail: curls out from the lower back and up beside the body
-    const tailPts = [[0, 0.98, -0.095], [0.05, 0.9, -0.17], [0.17, 0.82, -0.22], [0.3, 0.84, -0.2], [0.37, 0.95, -0.14], [0.38, 1.07, -0.08], [0.34, 1.15, -0.05]]
-      .map((p) => new THREE.Vector3(...p));
-    this.tail = add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tailPts), 80, 0.022, 14, false), this.skinMat, [0, 0, 0]);
-    add(new THREE.SphereGeometry(0.022, 16, 12), this.skinMat, tailPts[tailPts.length - 1].toArray());
-
-    this.shoulders = [-1, 1].map((sx) => add(new THREE.SphereGeometry(0.058, 32, 24), this.skinMat, [sx * SHOULDER_X, SHOULDER_Y, 0], [1, 0.92, 1]));
-    this.neck = add(new THREE.CylinderGeometry(0.048, 0.056, 0.12, 32), this.skinMat, [0, 1.52, -0.004]);
-
-    // ---- head ----
+    // head
     const head = new THREE.Group();
     head.position.set(0, 1.62, 0);
     this.root.add(head);
     this.head = head;
-    const H = (geo, mat, pos, scale) => add(geo, mat, pos, scale, head);
-    H(new THREE.SphereGeometry(0.1, 48, 36), this.skinMat, [0, 0.004, -0.004], [0.98, 1.02, 0.95]);
-    // cream cheeks and muzzle, dark mask around the eyes with a heart-shaped top
-    H(new THREE.SphereGeometry(0.07, 40, 28), this.creamMat, [0, -0.03, 0.05], [1.12, 0.82, 0.68]);
-    H(new THREE.SphereGeometry(0.066, 40, 28), this.maskMat, [0, 0.014, 0.064], [1.08, 0.6, 0.52]);
-    for (const sx of [-1, 1]) H(new THREE.SphereGeometry(0.03, 24, 18), this.maskMat, [sx * 0.022, 0.04, 0.074], [1, 0.8, 0.6]);
-    H(new THREE.SphereGeometry(0.044, 32, 24), this.creamMat, [0, -0.042, 0.076], [1.1, 0.78, 0.6]);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.1, 48, 36), this.skinMat);
+    skull.scale.set(0.92, 1.12, 1);
+    head.add(skull);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.104, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.5), this.darkMat);
+    hair.scale.set(0.94, 1.1, 1.03);
+    hair.position.y = 0.012;
+    hair.rotation.x = -0.25;
+    head.add(hair);
     for (const s of [-1, 1]) {
-      const eyeW = H(new THREE.SphereGeometry(0.016, 24, 16), this.whiteMat, [s * 0.031, 0.018, 0.093], [1.15, 0.9, 0.55]);
-      const iris = H(new THREE.SphereGeometry(0.0095, 20, 14), this.irisMat, [s * 0.031, 0.018, 0.1]);
-      const pupil = H(new THREE.SphereGeometry(0.0052, 16, 12), this.darkMat, [s * 0.031, 0.018, 0.105]);
-      (this.eyes ||= []).push(eyeW, iris, pupil);
-      // light eyebrows so raised / lowered brows show clearly on the dark mask
-      const brow = H(new THREE.CapsuleGeometry(0.0042, 0.024, 6, 12), this.browMat, [s * 0.033, 0.042, 0.096]);
-      brow.rotation.z = Math.PI / 2 + s * -0.15;
+      const eyeW = new THREE.Mesh(new THREE.SphereGeometry(0.014, 24, 16), this.whiteMat);
+      eyeW.position.set(s * 0.034, 0.018, 0.086);
+      eyeW.scale.set(1.2, 0.8, 0.5);
+      head.add(eyeW);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 20, 14), this.darkMat);
+      eye.position.set(s * 0.034, 0.018, 0.093);
+      head.add(eye);
+      (this.eyes ||= []).push(eyeW, eye);
+      const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0032, 0.024, 6, 12), this.darkMat);
+      brow.position.set(s * 0.035, 0.042, 0.092);
+      brow.rotation.z = Math.PI / 2 + s * -0.12;
+      head.add(brow);
       (this.brows ||= []).push(brow);
-      // big round ears
-      const ear = H(new THREE.SphereGeometry(0.034, 24, 18), this.skinMat, [s * 0.1, 0.008, -0.006], [0.42, 1, 1]);
-      ear.rotation.y = s * 0.35;
-      const inner = H(new THREE.SphereGeometry(0.024, 20, 14), this.maskMat, [s * 0.106, 0.008, 0.0], [0.25, 1, 1]);
-      inner.rotation.y = s * 0.35;
-      // nostrils
-      H(new THREE.SphereGeometry(0.0042, 10, 8), this.darkMat, [s * 0.008, -0.022, 0.101]);
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.02, 12, 10), this.skinMat);
+      ear.scale.set(0.5, 1.2, 0.9);
+      ear.position.set(s * 0.093, 0.005, 0);
+      head.add(ear);
     }
-    const mouth = H(new THREE.TorusGeometry(0.022, 0.0032, 8, 24, Math.PI), new THREE.MeshStandardMaterial({ color: 0x5a2420, roughness: 0.6 }), [0, -0.044, 0.1]);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 10), this.skinMat);
+    nose.position.set(0, -0.005, 0.1);
+    nose.scale.set(0.9, 1.1, 1);
+    head.add(nose);
+    const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0035, 8, 20, Math.PI), new THREE.MeshStandardMaterial({ color: 0x6e2b2b, roughness: 0.6 }));
+    mouth.position.set(0, -0.045, 0.088);
     mouth.rotation.z = Math.PI;
-    this.browBaseY = 0.042;
+    head.add(mouth);
   }
 
   _buildArm(sx) {
-    // bare furry arms (sleeveless vest), round elbow, cloth wraps on the forearm
-    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.047, UPPER - 0.02, 10, 28), this.skinMat);
-    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.042, 28, 20), this.skinMat);
-    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.042, 1, 28, 1, true), this.skinMat);
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 1, 28, 6, false), this.wrapMat);
-    const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.03, 20, 14), this.skinMat);
-    this.root.add(upper, elbow, fore, cuff, wrist);
-    return { upper, elbow, fore, cuff, wrist, shoulder: new THREE.Vector3(sx * SHOULDER_X, SHOULDER_Y, 0), sx, pole: new THREE.Vector3(sx * 0.45, -1, -0.35) };
+    // sleeve: upper arm, a round elbow, a forearm that narrows toward the wrist
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, UPPER - 0.02, 10, 28), this.shirtMat);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.041, 28, 20), this.shirtMat);
+    const foreGeo = new THREE.CylinderGeometry(0.031, 0.04, 1, 28, 1, true);
+    const fore = new THREE.Mesh(foreGeo, this.shirtMat);
+    const cuff = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.03, 8, 20), this.skinMat);
+    this.root.add(upper, elbow, fore, cuff);
+    return { upper, elbow, fore, cuff, shoulder: new THREE.Vector3(sx * SHOULDER_X, SHOULDER_Y, 0), sx, pole: new THREE.Vector3(sx * 0.45, -1, -0.35) };
   }
 
   _placeLimb(mesh, a, b, stretch = false) {
@@ -415,10 +320,10 @@ export class Avatar {
     const w = S.clone().add(d.normalize().multiplyScalar(len));
     this._placeLimb(arm.upper, S, elbow);
     arm.elbow.position.copy(elbow);
-    this._placeLimb(arm.fore, elbow, w, true);
-    // cloth wrap over the lower forearm, stopping just before the wrist
-    this._placeLimb(arm.cuff, elbow.clone().lerp(w, 0.55), elbow.clone().lerp(w, 0.93), true);
-    arm.wrist.position.copy(w);
+    // forearm sleeve ends a little before the wrist so the skin shows
+    const foreEnd = elbow.clone().lerp(w, 0.9);
+    this._placeLimb(arm.fore, elbow, foreEnd, true);
+    this._placeLimb(arm.cuff, foreEnd, w);
   }
 
   _restPose() {
@@ -437,7 +342,7 @@ export class Avatar {
       this._solveArm(this.arms[side], hand.root.position);
     }
     const lift = (pose.brows || 0) * 0.012;
-    if (this.brows) for (const b of this.brows) b.position.y = this.browBaseY + lift;
+    if (this.brows) for (const b of this.brows) b.position.y = 0.042 + lift;
   }
 
   // ---------------- playback ----------------
@@ -511,7 +416,7 @@ export class Avatar {
       if (p >= 1) this._nextBlink = t + 2.6 + Math.random() * 3;
       else lid = Math.abs(p * 2 - 1);
     }
-    if (this.eyes) for (const e of this.eyes) { e.userData.sy ??= e.scale.y; e.scale.y = e.userData.sy * Math.max(0.08, lid); }
+    if (this.eyes) for (const e of this.eyes) e.scale.y = (e.geometry.parameters.radius > 0.01 ? 0.8 : 1) * Math.max(0.08, lid);
   }
 
   setPlaying(p) { this.playing = p; }
@@ -573,7 +478,7 @@ export class Avatar {
   }
 
   setSkin(name) {
-    this.skinMat.color.setHex(fur(name));
+    this.skinMat.color.setHex(SKIN_TONES[name] || SKIN_TONES.brown);
   }
 
   resize() {
@@ -595,7 +500,7 @@ export class Avatar {
 // Small single-hand renderer used for letter cards and the practice target.
 // --------------------------------------------------------------------------
 export class HandSnapshot {
-  constructor(size = 220, skin = DEFAULT_FUR) {
+  constructor(size = 220, skin = 'brown') {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.renderer.setSize(size, size, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -606,13 +511,13 @@ export class HandSnapshot {
     const dl = new THREE.DirectionalLight(0xffffff, 2.0);
     dl.position.set(1, 2, 3);
     this.scene.add(dl);
-    this.mat = new THREE.MeshPhysicalMaterial({ color: fur(skin), roughness: 0.82, sheen: 0.5, sheenRoughness: 0.5, sheenColor: 0xe0a85a });
+    this.mat = new THREE.MeshPhysicalMaterial({ color: SKIN_TONES[skin] || SKIN_TONES.brown, roughness: 0.52, sheen: 0.35, sheenRoughness: 0.6, sheenColor: 0xffd9c2 });
     this.hand = new Hand(1, this.mat);
     this.scene.add(this.hand.root);
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.01, 10);
   }
 
-  setSkin(name) { this.mat.color.setHex(fur(name)); }
+  setSkin(name) { this.mat.color.setHex(SKIN_TONES[name] || SKIN_TONES.brown); }
 
   /** Render a handshape with the given finger direction / palm direction. */
   render(shapeName, dir = [0, 1, 0], palm = [0, 0, 1]) {

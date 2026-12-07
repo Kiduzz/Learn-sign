@@ -90,7 +90,7 @@ button, input, select { font: inherit; color: inherit; }
 
 .viewer {
   position: relative; width: 100%; aspect-ratio: 4 / 3.4; max-height: 70vh;
-  border-radius: var(--radius); overflow: hidden; background: #eee7da; box-shadow: var(--shadow);
+  border-radius: var(--radius); overflow: hidden; background: #dfe6ef; box-shadow: var(--shadow);
 }
 .viewer canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; cursor: grab; }
 .viewer canvas:active { cursor: grabbing; }
